@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boost Requirements Chatbot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FFEDDD;
+        }
+        .chat-bubble-user {
+            background-color: #000000;
+            color: white;
+            padding: 12px;
+            border-radius: 20px 20px 5px 20px;
+            max-width: 75%;
+        }
+        .chat-bubble-bot {
+            background-color: #00266A;
+            color: white;
+            padding: 12px;
+            border-radius: 20px 20px 20px 5px;
+            max-width: 75%;
+        }
+        /* Custom scrollbar styles */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+
+        .main-container {
+            transition: grid-template-columns 0.5s ease-in-out;
+        }
+        .main-container.collapsed {
+            grid-template-columns: 0px 1fr;
+        }
+        .requirements-panel {
+            transition: transform 0.5s ease-in-out, opacity 0.5s ease-in-out;
+        }
+        .main-container.collapsed .requirements-panel {
+            transform: translateX(-100%);
+            opacity: 0;
+            visibility: hidden;
+            width: 0;
+            padding: 0;
+            margin: 0;
+        }
+        .full-width-chat {
+            grid-column: 1 / span 2;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-[#FFEDDD] p-4 sm:p-8 flex items-center justify-center min-h-screen">
+    <div id="mainContainer" class="main-container bg-white rounded-xl shadow-2xl p-6 sm:p-8 w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+        <!-- Requirements Input Section -->
+        <div id="requirementsPanel" class="requirements-panel flex flex-col h-full bg-[#00266A] rounded-xl p-6">
+            <h1 class="text-3xl font-bold text-center mb-4 text-white">Boost Requirements Chatbot</h1>
+            <p class="text-white text-center mb-6">
+                Paste your technical requirements below, or upload a file.
+            </p>
+            <div class="flex flex-col flex-1">
+                <label for="requirements" class="text-white font-medium mb-2">Technical Requirements</label>
+                <textarea id="requirements"
+                    class="flex-1 w-full border border-gray-300 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF7F00] transition-shadow"
+                    placeholder="E.g., 'The system must support user authentication with OAuth2. Data will be stored in a NoSQL database...'">
+                </textarea>
+            </div>
+            <div class="mt-4 flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
+                <button id="startChatButton" class="w-full sm:w-auto px-6 py-2 bg-black text-white rounded-lg shadow hover:bg-gray-700 transition-colors">
+                    Start Chat
+                </button>
+                <input type="file" id="fileInput" class="hidden" accept=".csv">
+                <button id="uploadFileButton" class="w-full sm:w-auto px-6 py-2 bg-black text-white rounded-lg shadow hover:bg-gray-700 transition-colors">
+                    Upload File (.csv)
+                </button>
+            </div>
+            <div id="initiativeSelection" class="hidden mt-6 flex flex-col items-center">
+                <label for="initiativeDropdown" class="text-white font-medium mb-2">Select an Initiative</label>
+                <!-- Searchable Dropdown for Initiatives -->
+                <input type="text" id="initiativeSearch" list="initiative-list" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF7F00]" placeholder="Search for an Initiative...">
+                <datalist id="initiative-list"></datalist>
+
+                <div id="featureSelection" class="hidden mt-4 flex flex-col items-center w-full">
+                    <label for="featureDropdown" class="text-white font-medium mb-2">Select a Feature ID</label>
+                    <select id="featureDropdown" class="w-full border border-gray-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF7F00]">
+                        <option value="">Select a Feature</option>
+                    </select>
+                </div>
+                
+                <div id="loadButtons" class="hidden mt-4 w-full flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
+                    <button id="loadAllFeaturesButton" class="w-full sm:w-1/2 px-6 py-2 bg-black text-white rounded-lg shadow hover:bg-gray-700 transition-colors">
+                        Load All Features
+                    </button>
+                    <button id="loadSelectedFeatureButton" class="w-full sm:w-1/2 px-6 py-2 bg-black text-white rounded-lg shadow hover:bg-gray-700 transition-colors">
+                        Load Selected Feature
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chat Section -->
+        <div id="chatPanel" class="flex flex-col h-full bg-gray-200 rounded-lg shadow-inner border border-gray-200">
+            <!-- Initial Message -->
+            <div id="welcomeMessage" class="p-4 space-y-4">
+                <div class="flex justify-start">
+                    <div class="chat-bubble-bot shadow-md">
+                        Hi there! I'm ready to answer your questions based on the requirements you provide.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Chat Content (initially hidden) -->
+            <div id="chatControls" class="flex flex-col h-full hidden">
+                <div id="chatbox" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+                <div class="p-4 border-t border-gray-200 bg-gray-200">
+                    <div class="relative">
+                        <textarea id="question"
+                            class="w-full border border-gray-300 rounded-lg pr-12 pl-3 py-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-[#FF7F00] transition-shadow"
+                            placeholder="Ask a question about the requirements..."></textarea>
+                        <button id="sendButton"
+                            class="absolute bottom-2 right-2 w-8 h-8 flex items-center justify-center bg-black text-white rounded-full hover:bg-gray-700 transition-colors shadow-md">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5">
+                                <path d="M3.478 2.405a.75.75 0 00-.926.94l2.432 7.917H11.25a.75.75 0 010 1.5H4.984l-2.432 7.917a.75.75 0 00.926.94 60.519 60.519 0 0018.445-8.986.75.75 0 000-1.218A60.517 60.517 0 003.478 2.405z" />
+                            </svg>
+                        </button>
+                        <div id="loadingIndicator" class="absolute bottom-2 right-12 hidden">
+                            <div class="w-6 h-6 border-2 border-gray-300 border-t-2 border-t-black rounded-full animate-spin"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="p-4 border-t border-gray-200 bg-gray-200 flex flex-col space-y-2">
+                    <!-- First row of buttons -->
+                    <div class="flex flex-wrap justify-end space-x-2">
+                        <button id="viewRequirementsButton" class="w-full sm:w-auto px-6 py-2 bg-black text-white rounded-lg shadow hover:bg-gray-700 transition-colors">
+                            View Requirements
+                        </button>
+                        <button id="copyButton" class="w-full sm:w-auto px-6 py-2 bg-black text-white rounded-lg shadow hover:bg-gray-700 transition-colors">
+                            Copy to Clipboard
+                        </button>
+                        <button id="reloadRequirementsButton" class="w-full sm:w-auto px-6 py-2 bg-black text-white rounded-lg shadow hover:bg-gray-700 transition-colors">
+                            Load New Requirements
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Requirements Modal -->
+    <div id="requirementsModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center p-4">
+        <div class="bg-gray-200 rounded-xl shadow-2xl p-6 w-full max-w-2xl flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-gray-800">Current Requirements</h2>
+                <button id="closeModalButton" class="text-black hover:text-gray-600 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div class="bg-gray-100 p-4 rounded-lg flex-1 overflow-y-auto">
+                <pre id="modalRequirementsText" class="whitespace-pre-wrap font-mono text-sm text-gray-800"></pre>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        const requirementsInput = document.getElementById('requirements');
+        const questionInput = document.getElementById('question');
+        const chatbox = document.getElementById('chatbox');
+        const sendButton = document.getElementById('sendButton');
+        const copyButton = document.getElementById('copyButton');
+        const viewRequirementsButton = document.getElementById('viewRequirementsButton');
+        const uploadFileButton = document.getElementById('uploadFileButton');
+        const reloadRequirementsButton = document.getElementById('reloadRequirementsButton');
+        const fileInput = document.getElementById('fileInput');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const initiativeSearch = document.getElementById('initiativeSearch');
+        const initiativeList = document.getElementById('initiative-list');
+        const initiativeSelectionDiv = document.getElementById('initiativeSelection');
+        const loadAllFeaturesButton = document.getElementById('loadAllFeaturesButton');
+        const loadSelectedFeatureButton = document.getElementById('loadSelectedFeatureButton');
+        const featureSelectionDiv = document.getElementById('featureSelection');
+        const featureDropdown = document.getElementById('featureDropdown');
+        const loadButtonsDiv = document.getElementById('loadButtons');
+        
+        // New UI elements
+        const mainContainer = document.getElementById('mainContainer');
+        const requirementsPanel = document.getElementById('requirementsPanel');
+        const chatPanel = document.getElementById('chatPanel');
+        const chatControls = document.getElementById('chatControls');
+        const welcomeMessage = document.getElementById('welcomeMessage');
+
+        // You MUST use these variables for Firebase setup. They are provided by the environment.
+        const __app_id = 'your-app-id'; // This will be provided by the environment
+        const __firebase_config = 'your-firebase-config'; // This will be provided by the environment
+        
+        let parsedData = [];
+        let columnIndices = {};
+
+        // Function to create a chat bubble
+        function addMessage(text, isUser) {
+            const container = document.createElement('div');
+            container.className = `flex ${isUser ? 'justify-end' : 'justify-start'}`;
+
+            const bubble = document.createElement('div');
+            bubble.className = `chat-bubble-${isUser ? 'user' : 'bot'} shadow-md`;
+            bubble.innerText = text;
+
+            container.appendChild(bubble);
+            chatbox.appendChild(container);
+            chatbox.scrollTop = chatbox.scrollHeight; // Scroll to bottom
+        }
+
+        async function sendMessage(requirements, userQuery, customPrompt = null) {
+            if (!userQuery && !customPrompt) {
+                addMessage('Please enter a question.', false);
+                return;
+            }
+            if (!requirements) {
+                addMessage('Please load requirements first.', false);
+                return;
+            }
+
+            // Collapse the requirements panel if it's not already collapsed
+            if (!mainContainer.classList.contains('collapsed')) {
+                mainContainer.classList.add('collapsed');
+                chatPanel.classList.add('full-width-chat', 'fade-in');
+            }
+
+            // Only add user message if it's from the chat input, not from a button action
+            if (customPrompt === null) {
+                addMessage(userQuery, true);
+                questionInput.value = '';
+            }
+
+            loadingIndicator.classList.remove('hidden');
+            sendButton.disabled = true;
+
+            const systemPrompt = customPrompt || `You are a technical subject matter expert. Your task is to answer questions based ONLY on the provided technical requirements.
+If the answer is not contained within the provided requirements, state that you cannot answer the question. You should then suggest what specific information or details are missing from the requirements to help the user get a complete answer. When answering, please clearly identify the 'Feature ID' and 'Acceptance Criteria' you are referencing. Do not make up information.
+
+The technical requirements are as follows:
+${requirements}`;
+
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+            };
+
+            let retries = 0;
+            const maxRetries = 5;
+            let success = false;
+
+            while (retries < maxRetries && !success) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+                    const botResponse = candidate?.content?.parts?.[0]?.text;
+
+                    if (botResponse) {
+                        addMessage(botResponse, false);
+                        success = true;
+                    } else {
+                        throw new Error('No valid response from the API.');
+                    }
+                } catch (error) {
+                    console.error('API call failed:', error);
+                    retries++;
+                    if (retries < maxRetries) {
+                        const delay = Math.pow(2, retries) * 1000;
+                        await new Promise(res => setTimeout(res, delay));
+                    } else {
+                        addMessage('Sorry, I am unable to get a response right now. Please try again later.', false);
+                    }
+                }
+            }
+
+            loadingIndicator.classList.add('hidden');
+            sendButton.disabled = false;
+        }
+
+        // Function to copy conversation to clipboard
+        function copyToClipboard() {
+            const messages = chatbox.children;
+            let conversationText = "Technical Chatbot Conversation\n\n";
+            for (const message of messages) {
+                const text = message.innerText.trim();
+                const isUser = message.querySelector('.chat-bubble-user');
+                conversationText += isUser ? `User: ${text}\n\n` : `Bot: ${text}\n\n`;
+            }
+
+            const textarea = document.createElement('textarea');
+            textarea.value = conversationText;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            
+            try {
+                const successful = document.execCommand('copy');
+                if (successful) {
+                    addMessage('Conversation copied to clipboard!', false);
+                } else {
+                    throw new Error('Fallback command failed.');
+                }
+            } catch (err) {
+                console.error('Failed to copy text:', err);
+                addMessage('Failed to copy to clipboard.', false);
+            } finally {
+                document.body.removeChild(textarea);
+            }
+        }
+
+        // Function to show the requirements modal
+        function showRequirementsModal() {
+            modalRequirementsText.innerText = requirementsInput.value;
+            requirementsModal.classList.remove('hidden');
+            requirementsModal.classList.add('flex');
+        }
+
+        // Function to hide the requirements modal
+        function hideRequirementsModal() {
+            requirementsModal.classList.remove('flex');
+            requirementsModal.classList.add('hidden');
+        }
+        
+        // Function to show chat controls and collapse requirements panel
+        function showChatControlsAndCollapse() {
+            chatControls.classList.remove('hidden');
+            welcomeMessage.classList.add('hidden');
+            mainContainer.classList.add('collapsed');
+            chatPanel.classList.add('full-width-chat', 'fade-in');
+        }
+        
+        // Function to start the chat with manually entered requirements
+        function startChatWithRequirements() {
+            const requirements = requirementsInput.value.trim();
+            if (requirements === '') {
+                addMessage('Please enter or paste requirements into the text box before starting the chat.', false);
+                return;
+            }
+            addMessage('Starting chat with manually entered requirements...', false);
+            showChatControlsAndCollapse();
+        }
+
+        // Event listeners
+        sendButton.addEventListener('click', () => sendMessage(requirementsInput.value.trim(), questionInput.value));
+        copyButton.addEventListener('click', copyToClipboard);
+        viewRequirementsButton.addEventListener('click', showRequirementsModal);
+        closeModalButton.addEventListener('click', hideRequirementsModal);
+        requirementsModal.addEventListener('click', (event) => {
+            if (event.target === requirementsModal) {
+                hideRequirementsModal();
+            }
+        });
+        
+        // New event listener for the Start Chat button
+        startChatButton.addEventListener('click', startChatWithRequirements);
+        
+        reloadRequirementsButton.addEventListener('click', () => {
+             // Reset the requirements panel to its initial state
+             requirementsInput.value = '';
+             initiativeSearch.value = '';
+             initiativeList.innerHTML = '';
+             featureDropdown.innerHTML = '<option value="">Select a Feature</option>';
+             initiativeSelectionDiv.classList.add('hidden');
+             featureSelectionDiv.classList.add('hidden');
+             loadButtonsDiv.classList.add('hidden');
+             
+             // Restore the requirements panel visibility
+             mainContainer.classList.remove('collapsed');
+             chatPanel.classList.remove('full-width-chat', 'fade-in');
+             chatControls.classList.add('hidden');
+             welcomeMessage.classList.remove('hidden');
+
+             addMessage("Please enter or upload your new requirements.", false);
+        });
+
+        loadAllFeaturesButton.addEventListener('click', () => {
+            const selectedInitiative = initiativeSearch.value;
+            if (!selectedInitiative) {
+                addMessage("Please select an Initiative to load requirements.", false);
+                return;
+            }
+
+            // Extract the initiative ID from the combined string
+            const initiativeId = selectedInitiative.split(':')[0].trim();
+            const featuresForInitiative = parsedData.filter(row => row[columnIndices.initiativeNumber] === initiativeId);
+
+            let requirementsText = '';
+            featuresForInitiative.forEach(row => {
+                const featureNumber = row[columnIndices.featureNumber] || 'N/A';
+                const acceptanceCriteria = row[columnIndices.requirements] || 'N/A';
+                requirementsText += `Feature ID: ${featureNumber}\nAcceptance Criteria:\n${acceptanceCriteria}\n\n`;
+            });
+            
+            requirementsInput.value = requirementsText.trim();
+            addMessage(`Requirements for Initiative "${selectedInitiative}" loaded successfully.`, false);
+            showChatControlsAndCollapse();
+        });
+
+        loadSelectedFeatureButton.addEventListener('click', () => {
+            const selectedFeature = featureDropdown.value;
+            if (!selectedFeature) {
+                addMessage("Please select a Feature to load requirements.", false);
+                return;
+            }
+            
+            const featureData = parsedData.find(row => row[columnIndices.featureNumber] === selectedFeature);
+            
+            if (featureData) {
+                 const featureNumber = featureData[columnIndices.featureNumber] || 'N/A';
+                 const acceptanceCriteria = featureData[columnIndices.requirements] || 'N/A';
+                 requirementsInput.value = `Feature ID: ${featureNumber}\nAcceptance Criteria:\n${acceptanceCriteria}\n\n`;
+                 addMessage(`Requirements for Feature "${selectedFeature}" loaded successfully.`, false);
+                 showChatControlsAndCollapse();
+            } else {
+                 addMessage(`Error: Could not find data for Feature "${selectedFeature}".`, false);
+            }
+        });
+
+        // File upload event listener
+        uploadFileButton.addEventListener('click', () => {
+            fileInput.click();
+        });
+        
+        // A more robust CSV parser that handles multi-line cells and commas in fields
+        function parseCSV(csvText) {
+            const records = [];
+            let inQuotes = false;
+            let currentField = '';
+            let currentRow = [];
+            
+            for (let i = 0; i < csvText.length; i++) {
+                const char = csvText[i];
+                const nextChar = csvText[i + 1] || '';
+                
+                if (char === '"') {
+                    if (inQuotes && nextChar === '"') {
+                        currentField += '"';
+                        i++;
+                    } else {
+                        inQuotes = !inQuotes;
+                    }
+                } else if (char === ',' && !inQuotes) {
+                    currentRow.push(currentField);
+                    currentField = '';
+                } else if (char === '\n' && !inQuotes) {
+                    currentRow.push(currentField);
+                    records.push(currentRow);
+                    currentRow = [];
+                    currentField = '';
+                } else {
+                    currentField += char;
+                }
+            }
+            currentRow.push(currentField);
+            records.push(currentRow);
+            
+            return records;
+        }
+
+        fileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    if (file.name.endsWith('.csv')) {
+                        try {
+                            const csvText = e.target.result;
+                            const allRows = parseCSV(csvText);
+                            
+                            if (allRows.length === 0) {
+                                addMessage(`Error: The uploaded CSV file is empty.`, false);
+                                return;
+                            }
+                            
+                            const headers = allRows.shift(); // Get the header row and remove it from the data
+                            parsedData = allRows; // The rest of the rows are the data
+                            
+                            const requiredHeaders = {
+                                requirements: "Custom field (Acceptance Criteria)",
+                                initiativeNumber: "Parent key",
+                                initiativeName: "Parent summary",
+                                featureNumber: "Issue key",
+                                featureName: "Summary"
+                            };
+
+                            columnIndices = {};
+                            let missingHeaders = [];
+
+                            for (const key in requiredHeaders) {
+                                const headerName = requiredHeaders[key];
+                                const index = headers.findIndex(h => h.trim() === headerName);
+                                if (index !== -1) {
+                                    columnIndices[key] = index;
+                                } else {
+                                    missingHeaders.push(headerName);
+                                }
+                            }
+
+                            if (missingHeaders.length > 0) {
+                                addMessage(`Error: The following required columns were not found in the CSV: ${missingHeaders.join(', ')}. Please check your file's header row.`, false);
+                                initiativeSelectionDiv.classList.add('hidden');
+                                return;
+                            }
+                            
+                            // Automatically load all requirements into the text area
+                            let allRequirementsText = '';
+                            const initiatives = new Set();
+                            parsedData.forEach(row => {
+                                const initiativeId = row[columnIndices.initiativeNumber];
+                                const initiativeTitle = row[columnIndices.initiativeName];
+                                if (initiativeId && initiativeId.trim() !== '') {
+                                    if (initiativeTitle && initiativeTitle.trim() !== '') {
+                                        initiatives.add(`${initiativeId}: ${initiativeTitle}`);
+                                    } else {
+                                        initiatives.add(initiativeId);
+                                    }
+                                }
+
+                                const featureNumber = row[columnIndices.featureNumber] || 'N/A';
+                                const acceptanceCriteria = row[columnIndices.requirements] || 'N/A';
+                                allRequirementsText += `Feature ID: ${featureNumber}\nAcceptance Criteria:\n${acceptanceCriteria}\n\n`;
+                            });
+
+                            requirementsInput.value = allRequirementsText.trim();
+                            
+                            // Populate the datalist for the searchable input
+                            initiativeList.innerHTML = '';
+                            initiatives.forEach(initiative => {
+                                const option = document.createElement('option');
+                                option.value = initiative;
+                                initiativeList.appendChild(option);
+                            });
+
+                            initiativeSelectionDiv.classList.remove('hidden');
+                            addMessage(`CSV file "${file.name}" uploaded and all requirements have been loaded. You can now ask questions or use the Gemini features.`, false);
+                            showChatControlsAndCollapse();
+                            
+                        } catch (error) {
+                            addMessage(`Error: Could not parse CSV file "${file.name}". Please ensure it is correctly formatted.`, false);
+                        }
+                    } else {
+                        addMessage(`Error: Only .csv files are supported.`, false);
+                    }
+                };
+                reader.onerror = () => {
+                    addMessage(`Error: Could not read file "${file.name}".`, false);
+                };
+                reader.readAsText(file);
+            }
+        });
+
+        initiativeSearch.addEventListener('click', () => {
+            initiativeSearch.value = '';
+            featureSelectionDiv.classList.add('hidden');
+            loadButtonsDiv.classList.add('hidden');
+        });
+
+        initiativeSearch.addEventListener('input', (event) => {
+            const selectedInitiative = event.target.value;
+            featureSelectionDiv.classList.add('hidden');
+            loadButtonsDiv.classList.add('hidden');
+
+            const initiativeExists = [...initiativeList.options].some(option => option.value === selectedInitiative);
+
+            if (initiativeExists) {
+                // Extract the initiative ID from the combined string
+                const initiativeId = selectedInitiative.split(':')[0].trim();
+                const featuresForInitiative = parsedData.filter(row => row[columnIndices.initiativeNumber] === initiativeId);
+                
+                featureDropdown.innerHTML = '<option value="">Select a Feature</option>';
+                featuresForInitiative.forEach(row => {
+                    const featureNumber = row[columnIndices.featureNumber];
+                    const featureName = row[columnIndices.featureName];
+                    if (featureNumber && featureNumber.trim() !== '') {
+                        const option = document.createElement('option');
+                        option.value = featureNumber;
+                        option.textContent = `${featureNumber}: ${featureName}`;
+                        featureDropdown.appendChild(option);
+                    }
+                });
+
+                featureSelectionDiv.classList.remove('hidden');
+                loadButtonsDiv.classList.remove('hidden');
+            }
+        });
+
+        questionInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage(requirementsInput.value.trim(), questionInput.value);
+            }
+        });
+    </script>
+</body>
+</html>
